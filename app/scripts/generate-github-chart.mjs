@@ -32,32 +32,37 @@ function recolorSvg(svg) {
   });
 }
 
-async function main() {
-  const res = await fetch(SOURCE_URL, {
-    headers: {
-      Accept: 'image/svg+xml',
-    },
-  });
+export async function refreshChart({
+  fetchChart = fetch,
+  target = outputPath,
+  signal = AbortSignal.timeout(4000),
+} = {}) {
+  try {
+    const res = await fetchChart(SOURCE_URL, {
+      headers: { Accept: 'image/svg+xml' },
+      signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Failed to fetch GitHub chart SVG (${res.status})`);
+    }
 
-  if (!res.ok) {
-    throw new Error(`Failed to fetch GitHub chart SVG (${res.status})`);
+    const svg = (await res.text()).trim();
+    if (!/<svg[\s>]/i.test(svg) || !/<\/svg>$/i.test(svg) || !/data-score="\d+"/.test(svg)) {
+      throw new Error('Response is not a contribution-chart SVG');
+    }
+    await writeFile(target, recolorSvg(svg), 'utf8');
+    return true;
+  } catch (error) {
+    const existing = await readFile(target, 'utf8').catch(() => '');
+    if (!existing) throw error;
+    console.warn('[generate-github-chart] using existing SVG fallback:', error.message);
+    return false;
   }
-
-  const svg = await res.text();
-  const darkSvg = recolorSvg(svg);
-  await writeFile(outputPath, darkSvg, 'utf8');
 }
 
-main().catch(async (error) => {
-  const fallbackPath = path.join(rootDir, 'public', 'github-contributions-dark.svg');
-  try {
-    const existing = await readFile(fallbackPath, 'utf8');
-    if (existing) {
-      console.warn('[generate-github-chart] using existing SVG fallback:', error.message);
-      process.exit(0);
-    }
-  } catch {}
-
-  console.error(error);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
+  refreshChart().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
