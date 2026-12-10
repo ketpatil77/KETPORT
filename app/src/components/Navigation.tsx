@@ -48,6 +48,9 @@ export function Navigation({ onThemeToggle, theme }: NavigationProps) {
   const [scrollProgress, setScrollProgress] = useState(0);
 
   const navRef = useRef<HTMLElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeMenuRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLDivElement>(null);
   const { scrollY } = useScroll();
   const dockScale = useTransform(scrollY, [0, 400], [1, 0.94]);
 
@@ -107,12 +110,33 @@ export function Navigation({ onThemeToggle, theme }: NavigationProps) {
   useEffect(() => {
     if (!isMenuOpen) return;
 
+    const trigger = menuTriggerRef.current;
+    const dialog = mobileMenuRef.current;
+    closeMenuRef.current?.focus();
+
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setIsMenuOpen(false);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsMenuOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab' || !dialog) return;
+      const controls = dialog.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      if (!dialog.contains(document.activeElement) ||
+          (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (!window.matchMedia('(min-width: 768px)').matches) trigger?.focus();
+    };
   }, [isMenuOpen]);
 
   useEffect(() => {
@@ -263,6 +287,7 @@ export function Navigation({ onThemeToggle, theme }: NavigationProps) {
 
               <button
                 type="button"
+                ref={menuTriggerRef}
                 onClick={() => setIsMenuOpen((prev) => !prev)}
                 className="focus-ring inline-flex h-11 w-11 min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg md:hidden"
                 style={{
@@ -302,7 +327,9 @@ export function Navigation({ onThemeToggle, theme }: NavigationProps) {
         {isMenuOpen && (
           <motion.div
             id="mobile-menu"
+            ref={mobileMenuRef}
             role="dialog"
+            aria-label="Mobile navigation menu"
             aria-modal="true"
             className="mobile-overlay-backdrop fixed inset-0 z-[60] md:hidden"
             style={{
@@ -361,6 +388,7 @@ export function Navigation({ onThemeToggle, theme }: NavigationProps) {
 
                   <button
                     type="button"
+                    ref={closeMenuRef}
                     onClick={() => setIsMenuOpen(false)}
                     className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded-xl"
                     style={{
