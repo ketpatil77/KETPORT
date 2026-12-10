@@ -5,8 +5,12 @@ export type Theme = 'dark' | 'light';
 /** Reads system preference on first load if no stored preference exists. */
 function getInitialTheme(): Theme {
     if (typeof window === 'undefined') return 'dark';
-    const stored = localStorage.getItem('theme') as Theme | null;
-    if (stored === 'dark' || stored === 'light') return stored;
+    try {
+        const stored = window.localStorage.getItem('theme');
+        if (stored === 'dark' || stored === 'light') return stored;
+    } catch {
+        // The site still works when the browser blocks storage.
+    }
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 }
 
@@ -26,7 +30,11 @@ export function useTheme() {
         } else {
             document.documentElement.classList.remove('dark');
         }
-        localStorage.setItem('theme', theme);
+        try {
+            window.localStorage.setItem('theme', theme);
+        } catch {
+            // Keep the active theme for this page even if it cannot be persisted.
+        }
     }, [theme]);
 
     const toggle = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), []);
